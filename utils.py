@@ -58,19 +58,18 @@ def plot_tip(df_tracks: pd.DataFrame, tip: list, save_img_to_path: str, pix_size
     plt.close()
 
 
-def calculate_distance_from_tip(df: pd.DataFrame, tip: list, pix_size: float) -> None:
+def calculate_distance_from_tip(df: pd.DataFrame, tip: list) -> None:
     '''
     Calculates distance from the tip end point (tip_point is in pixels) to bead and adds this to the dataframe df. The tracks POSITION_X and POSITION_Y are in um. 
     '''
     if len(tip) == 2:
-        df['DISTANCE [um]'] = np.sqrt((df['POSITION_X']-tip[0]*pix_size)**2+(df['POSITION_Y']-tip[1]*pix_size)**2)
+        df['DISTANCE [um]'] = np.sqrt((df['POSITION_X']-tip[0])**2+(df['POSITION_Y']-tip[1])**2)
     
     else: 
         # Stack DataFrame coordinates into a (N, 2) array
         positions = df[['POSITION_X', 'POSITION_Y']].values
 
         # Compute distances to all tip points
-        # Resulting shape: (N_df_points, N_tip_points)
         distances = np.linalg.norm(positions[:, None, :] - tip[None, :, :], axis=2)
 
         # Find minimum distance for each row
@@ -100,7 +99,7 @@ def calculate_force(df: pd.DataFrame, calibration_params):
     Calculates force at the distance of the bead, depending on the force calibration parameters (defined above).
     '''
     a1, k1, a2, k2 = calibration_params
-    df['FORCE [pN]'] = a1*np.exp(-df['DISTANCE [um]']*k1)+a2*np.exp(-df['DISTANCE [um]']*k2)
+    df['FORCE [pN]'] = a1*np.exp(-df['DISTANCE [um]']*k1) + a2*np.exp(-df['DISTANCE [um]']*k2)
     df.loc[df['MAGNET_STATUS']==0, 'FORCE [pN]'] = 0
 
 
@@ -182,7 +181,6 @@ def add_flow_slope(df: pd.DataFrame) -> pd.DataFrame:
                 continue
             f = lambda x, *p: p[0]*x + p[1]
             popt, pcov = curve_fit(f, xdata, ydata, p0=[0, 10])
-            # if (np.sqrt(pcov[1][1])/popt[1] < 1) & (np.sqrt(pcov[0][0])/popt[0] < 1) & (MSE(xdata, ydata, f, popt) < 0.5):
             df.loc[(df["TRACK_ID"]==idx) & (track['PULSE_NUMBER']==pulse), ['CORRECTION_k', 'CORRECTION_k_ERR', 'CORRECTION_N', 'CORRECTION_N_ERR']] = [popt[0], pcov[0][0], popt[1], pcov[1][1]]
     return df
 
@@ -197,12 +195,13 @@ def MSE(data_x: np.ndarray, data_y: np.ndarray, f: Callable, fit_popt: np.ndarra
 # FUNCTIONS FOR CALCULATING MATERIAL PROPERTIES
 ################################################################################
 
-def calculate_model_independedt_params(pulse: pd.DataFrame, avg_force: float) -> tuple:
-    rising_phase = pulse.loc[pulse['MAGNET_STATUS']==1, 'CORRECTED DISPLACEMENT [um]'].values
-    relaxing_phase = pulse.loc[pulse['MAGNET_STATUS']==0, 'CORRECTED DISPLACEMENT [um]'].values
+def calculate_model_independedt_params(pulse: pd.DataFrame, avg_force: float, subtract_background: bool) -> tuple:
+    displacement_column = 'CORRECTED DISPLACEMENT [um]' if subtract_background else 'DISPLACEMENT [um]'
+    rising_phase = pulse.loc[pulse['MAGNET_STATUS']==1, displacement_column].values
+    relaxing_phase = pulse.loc[pulse['MAGNET_STATUS']==0, displacement_column].values
     
     rising_dif = rising_phase[-1]-rising_phase[0]
-    relaxing_dif = relaxing_phase[-1]-relaxing_phase[0]
+    relaxing_dif = np.average(relaxing_phase[-5:-1])-relaxing_phase[0]
 
     rising_dif_norm = rising_dif/avg_force
     rising_dif_norm_inverse = 1/rising_dif_norm
@@ -259,44 +258,12 @@ def KV_full(t, k, eta, F_0, t_1) -> np.ndarray:
 def get_fit_jeff_full(xfit, xdata, ydata, F_0, t_1, sigma=None) -> np.ndarray:
     jeff_full_for_fit = lambda t, k, eta_1, eta_2: jeff_full(t, k, eta_1, eta_2, F_0, t_1)
 
-    popt, pcov = curve_fit(jeff_full_for_fit, xdata, ydata, p0=[30, 40, 100], bounds=([0.5, 0.5, 0.5], [10e5, 10e5, 10e5]), sigma=sigma, nan_policy='omit') # lower bounds to prevent exponent to overflow
+    popt, pcov = curve_fit(jeff_full_for_fit, xdata, ydata, p0=[1, 10, 10], bounds=([0.01, 0.01, 0.01], [1000, 1000, 1000]), sigma=sigma, nan_policy='omit') # lower bounds to prevent exponent to overflow
 
     yfit = jeff_full_for_fit(xfit, *popt)
 
     return yfit, popt, pcov
 
-
-def get_fit_KV_full(xfit, xdata, ydata, F_0, t_1, sigma=None) -> np.ndarray:
-    KV_full_for_fit = lambda t, k, eta: KV_full(t, k, eta, F_0, t_1)
-
-    popt, pcov = curve_fit(KV_full_for_fit, xdata, ydata, p0=[100, 100], bounds=([0.5, 0.5], [10e5, 10e5]), sigma=sigma, nan_policy='omit')  # lower bounds to prevent exponent to overflow
-
-    yfit = KV_full_for_fit(xfit, *popt)
-
-    return yfit, popt, pcov
-
-
-def calculate_KV_fit_params(time_data, displacement_full, avg_force, t_1, dt, sigma, plot=False):
-    time_fit = np.linspace(0, len(time_data) * dt, 100)
-
-    displacement_fit_KV, popt_KV, pcov_KV = get_fit_KV_full(time_fit, time_data, displacement_full, avg_force, t_1, sigma)
-
-    params = ['k', 'eta']
-
-    k_KV, eta_KV = popt_KV
-    k_KV_err, eta_KV_err = [np.sqrt(pcov_KV[0][0]), np.sqrt(pcov_KV[1][1])]
-    yfit_KV = KV_full(np.array(time_data), k_KV, eta_KV, avg_force, t_1)
-    R_sq_KV = r_squared(np.array(displacement_full), np.array(yfit_KV))
-
-    text_KV = ''
-    for i in range(len(popt_KV)):
-        text_KV += f"{params[i]}: {round(popt_KV[i], 2)} +/- {round(np.sqrt(pcov_KV[i][i]), 2)}\n"
-    text_KV += f"$R^2$: {round(R_sq_KV, 2)}\n"
-    
-    if plot:
-        plt.plot(time_fit, displacement_fit_KV, 'r--', label = f'KV fit: {text_KV}')
-
-    return k_KV, eta_KV, k_KV_err, eta_KV_err, R_sq_KV
 
 
 def calculate_Jeff_fit_params(time_data, displacement_full, avg_force, t_1, dt, sigma, plot=False):
@@ -344,6 +311,14 @@ def check_differentiable(time_data, k, eta_1, eta_2, avg_force, t_1, dt, plot=Fa
         plt.show()
 
     return fit_divisible
+
+
+def filter_data_recovery(df: pd.DataFrame) -> pd.DataFrame:
+    '''
+    Filter the data based on the recovery phase. 
+    '''
+    df_filtered = df[(df['relative_dif']<1)&(df['relative_dif']>0)]
+    return df_filtered
 
 
 
@@ -416,6 +391,24 @@ def plot_trajectories(filename: str, df: pd.DataFrame, comments: str, save_to_fi
         plt.close()
 
 
+def filter_data_model_independent(df: pd.DataFrame(), t_on, t_off, displacement_column) -> pd.DataFrame():
+    df['USEABLE'] = np.zeros(len(df))
+    for track_id in df['TRACK_ID'].unique():
+        df_track = df[df['TRACK_ID']==track_id]
+        for pulse in df_track['PULSE_NUMBER'].unique():
+            df_pulse = df_track[df_track['PULSE_NUMBER']==pulse]
+            
+            conditions = (len(df_pulse[df_pulse['MAGNET_STATUS']==1]) > (t_on-2))&(len(df_pulse[df_pulse['MAGNET_STATUS']==0])>(t_off-2))&((df_pulse.loc[df_pulse['MAGNET_STATUS']==1, 'CORRECTED DISPLACEMENT [um]']>=0).all())&(df_pulse.loc[df_pulse['MAGNET_STATUS']==1, 'CORRECTED DISPLACEMENT [um]'].mean() < df_pulse.loc[df_pulse['MAGNET_STATUS']==0, 'CORRECTED DISPLACEMENT [um]'].mean() < 1.2*df_pulse.loc[df_pulse['MAGNET_STATUS']==1, 'CORRECTED DISPLACEMENT [um]'].max())&(df_pulse['CORRECTED DISPLACEMENT [um]'][1:(t_on+t_off-5)].mean() > 5)
+
+            # conditions = (len(df_pulse[df_pulse['MAGNET_STATUS']==1]) > t_on-2)&(len(df_pulse[df_pulse['MAGNET_STATUS']==0])>t_off-2)
+            
+            if conditions:
+                df.loc[(df['TRACK_ID']==track_id)&(df['PULSE_NUMBER']==pulse), 'USEABLE'] = 1
+
+    df_filtered = df[df['USEABLE']==1].dropna(subset=displacement_column)
+    return df_filtered
+
+
 def plot_displacement(filename: str, df: pd.DataFrame, comments: str, save_to_filepath: str) -> None:
     if len(df['CORRECTED DISPLACEMENT [um]'].dropna()) < 10:
         return None
@@ -450,9 +443,85 @@ def plot_displacement(filename: str, df: pd.DataFrame, comments: str, save_to_fi
     unique = dict(zip(labels, handles))
     ax.legend(unique.values(), unique.keys(), loc='right', fontsize='small')
 
-    plt.tight_layout()
     if save_to_filepath == 'ipynb':
         plt.show()
     else:
         plt.savefig(save_to_filepath, dpi=300)
         plt.close()
+
+
+
+# viscosity 
+
+def calculate_viscosity(displacement, force, time):
+    radius = 2.8/2  # in um
+    viscosity = 1000*(force * time) / (displacement*6*np.pi*radius) # in m Pa.s
+    return viscosity
+
+
+def fit_viscosity(conc, eta_0, eta_intrinsic, kappa):
+    return eta_0*(1 + eta_intrinsic*conc + kappa*(eta_intrinsic*conc)**2)
+
+
+def fit_viscosity_mooney(conc, eta_0, k, c_max):
+    '''
+    Mooney equation: an empirical crowding/free-volume model for concentrated
+    polymer solutions and suspensions, where viscosity diverges as concentration
+    approaches a maximum packing/jamming concentration c_max. Unlike the Huggins
+    equation (fit_viscosity above), which is a dilute-solution virial expansion
+    only valid for [eta]*c << 1, this form is appropriate across the semi-dilute
+    to concentrated regime relevant for cytosol at high extract concentrations.
+    '''
+    return eta_0*np.exp(k*conc/(1 - conc/c_max))
+
+
+
+# STATISTICS
+
+def weighted_bootstrap(data, func=np.mean, weights=None, n_resamples=1000, rng=None):
+    '''
+    Perform weighted bootstrapping on input data to estimate confidence intervals for a given statistic.
+
+    Parameters:
+    -----------
+    data : array-like
+        The data from which to draw bootstrap samples.
+    func : function, optional
+        A function to compute the statistic of interest (e.g., np.mean, np.median). Default is np.mean.
+    weights : array-like, optional
+        Weights for weighted resampling. If None, uniform weights are used. Must be the same length as data.
+    n_resamples : int, optional
+        Number of bootstrap resamples. Default is 1000.
+    rng : np.random.Generator, optional
+        A NumPy random number generator. If None, a new default generator is created.
+
+    Returns:
+    --------
+    ci : ndarray
+        The 95% confidence interval (2.5th and 97.5th percentiles) of the bootstrapped statistic.
+    '''
+
+    # Create a default random number generator if none is provided
+    rng = np.random.default_rng() if rng is None else rng
+
+    # If no weights are provided, use equal weights
+    if weights is None:
+        weights = np.ones(len(data))
+
+    # Generate bootstrap samples by randomly selecting elements with replacement,
+    # using the provided weights as sampling probabilities
+    bootstrap_samples = rng.choice(
+        data,
+        size=(n_resamples, len(data)),
+        replace=True,
+        p=weights / np.sum(weights),  # Normalize weights to sum to 1
+        axis=0
+    )
+
+    # Apply the statistic function to each resample along the axis of resampling
+    statistic = func(bootstrap_samples, axis=1)
+
+    # Compute the 95% confidence interval (2.5th and 97.5th percentiles)
+    ci = np.percentile(statistic, [2.5, 97.5], axis=0)
+
+    return np.mean(statistic, axis=0), ci

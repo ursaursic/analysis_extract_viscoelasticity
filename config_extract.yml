@@ -1,13 +1,13 @@
-filepath_measurements_info: "/Volumes/ursic/Projects/extract_material_properties/1_analysis/tweezers_info_many_perturbations.csv"
-dir_parent: "/Volumes/ursic/Projects/extract_material_properties/"
+filepath_measurements_info: "/Volumes/ursic/Projects/extract_material_properties/extract_viscoelasticity/1_analysis/tweezers_info_many_perturbations.csv"
+dir_parent: "/Volumes/ursic/Projects/extract_material_properties/extract_viscoelasticity"
 
 force_calibration_file: '/Volumes/ursic/Projects/extract_material_properties/calibration_magnetic_tweezers/3_output/calibration_fit_parameters.csv'
 
-recalculate: True
+recalculate: False
 subtract_background: True
 
 save_to_server: True
-plot: True
+plot: False
 
-pix_size: 1.3 # (um)
-dt: 0.5 # (s)
+force_ranges:
+  - [5, 30]

@@ -1,0 +1,128 @@
+# paperstyle.mplstyle
+#
+# Nature-format figure style, built on top of this project's existing
+# conventions (see mynewstyle.mplstyle) and TUD corporate colors
+# (colors_TUD.py).
+#
+# Verified against nature.com's own figure-preparation guidance
+# (research-figure-guide.nature.com/figures/preparing-figures-our-specifications/
+# and nature.com/nature/for-authors/formatting-guide):
+#   - Column widths: single 90 mm, 1.5-col 120/136 mm, double 180 mm;
+#     max figure depth 170 mm.
+#   - Body text: sans-serif (Helvetica or Arial), 5-7 pt at final size.
+#   - Panel labels: 8-pt bold, upright, lower-case (a, b, c...) -- this
+#     project's Fig1.ipynb currently draws upper-case 12-pt panel labels
+#     in code (add_panel_label()), which this style file can't control;
+#     flagging in case exact-spec compliance matters before submission.
+#   - Thinnest line in the final figure: >= 1 pt.
+#   - Color: RGB (converted to CMYK by Nature at print time).
+#   - Resolution: photographs >= 300 dpi; line art/graphs should be
+#     vector (PDF/EPS), which is what Fig1.ipynb's Save cell already
+#     produces alongside a 300+ dpi PNG.
+#
+# Usage:
+#   plt.style.use(REPO_ROOT / "paperstyle.mplstyle")
+
+### FONT
+font.family:        sans-serif
+font.sans-serif:    Arial, Helvetica, Helvetica Neue, DejaVu Sans, sans-serif
+font.size:          6
+
+### TEXT
+text.color:         000000
+
+### AXES
+axes.facecolor:     FFFFFF
+axes.edgecolor:     000000
+axes.linewidth:     0.8
+axes.spines.top:    True
+axes.spines.right:  True
+axes.grid:          False
+axes.axisbelow:     True
+axes.labelsize:     7
+axes.labelcolor:    000000
+axes.labelpad:      1
+axes.titlesize:     7
+axes.titleweight:   normal
+axes.unicode_minus: True
+axes.xmargin:       0.02
+axes.ymargin:       0.02
+
+# TUD-based color cycle for multi-series plots (dark, distinguishable tones
+# from colors_TUD.py: dunkelblau, magenta1, orange1, gruen1, violett1,
+# tuerkis1, rot1, oliv1). Any single-color plot should still set its color
+# explicitly with colors_TUD, as done throughout this project.
+axes.prop_cycle: cycler('color', ['001450', 'BC1568', 'C85000', '007D4B', '7369BE', '0A777F', 'D21041', '767A23'])
+
+### LINES
+# Nature requires the thinnest line in the final figure to be >= 1 pt.
+lines.linewidth:        1.0
+lines.linestyle:        -
+lines.markersize:       2
+lines.markeredgewidth:  0.5
+lines.antialiased:      True
+
+### PATCHES
+patch.linewidth:   1.0
+patch.facecolor:   2F57B2
+patch.edgecolor:   FFFFFF
+patch.antialiased: True
+
+### TICKS
+xtick.major.size:   3
+xtick.major.width:  0.8
+xtick.minor.size:   0
+xtick.major.pad:    3
+xtick.color:        000000
+xtick.labelsize:    6
+xtick.direction:    in
+
+ytick.major.size:   3
+ytick.major.width:  0.8
+ytick.minor.size:   0
+ytick.major.pad:    3
+ytick.color:        000000
+ytick.labelsize:    6
+ytick.direction:    in
+
+### GRID (off by default; these apply if a plot turns it on)
+grid.color:     999999
+grid.linestyle: --
+grid.linewidth: 0.8
+
+### LEGEND
+legend.frameon:      False
+legend.fontsize:     6
+legend.handlelength: 1.5
+legend.borderpad:    0.3
+legend.labelspacing: 0.3
+
+### ERROR BARS
+errorbar.capsize: 0
+
+### IMAGES
+image.cmap: viridis
+
+### FIGURE
+# 90 mm = 3.54 in, Nature single-column width. For a double-column figure,
+# override at call time, e.g. plt.figure(figsize=(7.09, 5.6)) (180 mm),
+# and keep total figure depth under 170 mm (6.69 in).
+figure.figsize:    3.54, 2.83
+figure.facecolor:  FFFFFF
+figure.edgecolor:  FFFFFF
+figure.dpi:        300
+
+### SAVING FIGURES
+# 450 dpi comfortably clears Nature's stated minimums (300 dpi for
+# photographs; up to 450 dpi recommended for rasterized artwork).
+savefig.dpi:          450
+savefig.facecolor:    FFFFFF
+savefig.edgecolor:    FFFFFF
+savefig.bbox:         tight
+savefig.transparent:  True
+
+# Keep text as real, editable glyphs (not paths) in vector exports --
+# required for PDF/EPS submissions.
+pdf.fonttype: 42
+ps.fonttype:  42
+svg.fonttype: none
